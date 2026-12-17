@@ -29,10 +29,16 @@ android {
         applicationId = "com.zerotoship.foldex"
         minSdk = 26
         targetSdk = 35
-        versionCode = 120
-        versionName = "1.14.15"
+        versionCode = 121
+        versionName = "1.14.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // ネイティブ部品 (画像編集の LiteRT) は ARM 向けだけ入れる。x86 はエミュレーターと
+        // 一部の Chromebook 用で、入れると APK が約 5MB 増える。
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
@@ -57,9 +63,10 @@ android {
             isDebuggable = true
         }
         release {
-            // R8/ProGuard は依存ライブラリ (SMB/SFTP/FTP/BouncyCastle/Sardine) のルール整備が
-            // 必要なため P9 (リリース準備) で有効化する。当面は OFF。
-            isMinifyEnabled = false
+            // R8 で使っていないコードとリソースを削る。名前でクラスを探すライブラリ
+            // (SMB/SFTP/FTP/SSH サーバー/BouncyCastle など) は proguard-rules.pro で丸ごと残す。
+            isMinifyEnabled = true
+            isShrinkResources = true
             isDebuggable = false
             // 署名方針: 配布物 (CI のリリース) を debug 鍵で署名するのは禁止。
             //  - keystore.properties があれば必ず正式鍵で署名する。
