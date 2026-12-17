@@ -777,6 +777,7 @@
     <string name="player_pause">Pause</string>
     <string name="player_play">Play</string>
     <string name="player_forward_10">Forward 10 seconds</string>
+    <string name="audio_cannot_play">Cannot play this file (%1$s).\nUse “Open in another app” in the top-right corner.</string>
     <string name="video_unsupported_wmv">The built-in player cannot play WMV or ASF files.</string>
     <string name="video_playback_error">Playback error (%1$s)</string>
     <string name="video_cannot_play">Cannot play: %1$s</string>

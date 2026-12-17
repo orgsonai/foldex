@@ -768,6 +768,7 @@
     <string name="player_pause">一時停止</string>
     <string name="player_play">再生</string>
     <string name="player_forward_10">10秒進む</string>
+    <string name="audio_cannot_play">この形式は再生できません (%1$s)。\n右上の「別のアプリで開く」を使ってください。</string>
     <string name="video_unsupported_wmv">WMV / ASF は内蔵プレイヤーで再生できません。</string>
     <string name="video_playback_error">再生エラー (%1$s)</string>
     <string name="video_cannot_play">再生できません: %1$s</string>
