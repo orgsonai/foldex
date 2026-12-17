@@ -1,0 +1,7 @@
+1.14.15
+- Play GIF, animated WebP and APNG in the app: play/pause, step frame by frame, or jump with the slider (tap the image to show/hide the bar)
+- View TIFF and SVG in the app, with thumbnails
+- Play MIDI (.mid) in the app
+- Unplayable audio now shows why and suggests another app
+- TypeScript .ts files open as text, not video
+- .apng and .jfif are treated as images
