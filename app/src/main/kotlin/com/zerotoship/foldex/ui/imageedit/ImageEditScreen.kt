@@ -71,6 +71,7 @@ import com.zerotoship.foldex.ui.imageedit.model.StrokeMode
 import com.zerotoship.foldex.ui.imageedit.model.SelectionMode
 import com.zerotoship.foldex.ui.imageedit.model.SelectionShape
 import com.zerotoship.foldex.R
+import kotlinx.coroutines.delay
 
 /**
  * 画像エディタの画面。
@@ -341,7 +342,20 @@ fun ImageEditScreen(
                 }
 
                 // 選択中ツールの設定行。
-                if (state.previewing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                // 描き直しはたいてい一瞬で終わる。そのたびにバーが出入りすると画像の位置まで
+                // ずれてちらつくので、高さは常に確保し、少し時間がかかったときだけ出す。
+                var showPreviewProgress by remember { mutableStateOf(false) }
+                LaunchedEffect(state.previewing) {
+                    if (state.previewing) {
+                        delay(PREVIEW_PROGRESS_DELAY_MS)
+                        showPreviewProgress = true
+                    } else {
+                        showPreviewProgress = false
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(4.dp)) {
+                    if (showPreviewProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
                 val mosaic = state.mosaicDraft
                 if (mosaic != null && doc != null) {
                     Column(Modifier.heightIn(max = panelMaxHeight).verticalScroll(rememberScrollState())) {
@@ -699,3 +713,6 @@ private val DEFAULT_BRUSH = BrushSettings(
     hardness = 1f,
     alpha = 1f,
 )
+
+/** 描き直しがこれより長くかかったときだけ読み込み中のバーを出す。 */
+private const val PREVIEW_PROGRESS_DELAY_MS = 400L
