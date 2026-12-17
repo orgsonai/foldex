@@ -29,16 +29,10 @@ android {
         applicationId = "com.zerotoship.foldex"
         minSdk = 26
         targetSdk = 35
-        versionCode = 123
-        versionName = "1.14.18"
+        versionCode = 124
+        versionName = "1.14.19"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // ネイティブ部品 (画像編集の LiteRT) は ARM 向けだけ入れる。x86 はエミュレーターと
-        // 一部の Chromebook 用で、入れると APK が約 5MB 増える。
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
     }
 
     signingConfigs {

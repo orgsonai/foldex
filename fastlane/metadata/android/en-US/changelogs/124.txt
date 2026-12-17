@@ -1,5 +1,5 @@
-1.14.18
-- App size cut roughly in half (53MB → 24MB). x86 builds (emulators, some Chromebooks) are no longer included
+1.14.19
+- Smaller app (53MB → 37MB)
 - Fixed the image editor getting stuck on "Not enough memory"
 - No more flicker after brush strokes or undo/redo in the image editor
 - Pinch-zooming a video now fills the screen instead of staying inside its frame
