@@ -13,8 +13,10 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
 import com.zerotoship.foldex.ui.viewer.AudioArtFetcher
+import com.zerotoship.foldex.ui.viewer.TiffCoilDecoder
 import dagger.hilt.android.HiltAndroidApp
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.File
@@ -135,6 +137,9 @@ class FoldexApplication : Application(), Configuration.Provider, SingletonImageL
             .components {
                 add(AudioArtFetcher.Factory())
                 add(VideoFrameDecoder.Factory())
+                // Android が読めない TIFF と SVG。
+                add(TiffCoilDecoder.Factory())
+                add(SvgDecoder.Factory())
             }
             .memoryCache {
                 MemoryCache.Builder()

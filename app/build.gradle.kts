@@ -144,6 +144,7 @@ dependencies {
     // P7: サムネ/ビューア/音声プレーヤー/Markdown/文字コード判定
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
+    implementation(libs.coil.svg)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
