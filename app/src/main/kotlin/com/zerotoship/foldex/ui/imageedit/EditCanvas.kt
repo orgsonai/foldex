@@ -60,6 +60,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * 編集中のプレビューを表示するキャンバス。
@@ -86,6 +87,17 @@ fun EditCanvas(
     // 描画中のストローク (画面座標)。指を離したら論理座標へ直して確定する。
     val livePoints = remember { mutableStateListOf<Offset>() }
     var brushOverflow by remember { mutableStateOf(false) }
+    // 指を離した直後の線。確定した線が入った新しいプレビューが届くまで重ねて見せる
+    // (これが無いと、描き直しを待つ一瞬だけ線が消えてちらつく)。
+    var pendingStroke by remember { mutableStateOf<Pair<List<Offset>, BrushSettings>?>(null) }
+    LaunchedEffect(preview) { pendingStroke = null }
+    LaunchedEffect(pendingStroke) {
+        // 描き直しが失敗してプレビューが変わらなかったときに、いつまでも残さない。
+        if (pendingStroke != null) {
+            delay(PENDING_STROKE_TIMEOUT_MS)
+            pendingStroke = null
+        }
+    }
 
     val handleTouchPx = with(LocalDensity.current) { HANDLE_TOUCH_DP.dp.toPx() }
     val image = remember(preview) { preview?.takeIf { !it.isRecycled }?.asImageBitmap() }
@@ -298,6 +310,7 @@ fun EditCanvas(
                             val canvas = latestCanvas.value
                             val rect = latestRect.value
                             if (canvas != null && !rect.isEmpty) {
+                                pendingStroke = livePoints.toList() to finished.settings
                                 finished.onStroke(
                                     buildStroke(livePoints.toList(), rect, canvas, finished.settings),
                                 )
@@ -350,7 +363,10 @@ fun EditCanvas(
                 )
                 when (mode) {
                     is CanvasMode.Crop -> drawCropOverlay(imageRect, mode.rect)
-                    is CanvasMode.Brush -> drawLiveStroke(livePoints, mode.settings)
+                    is CanvasMode.Brush -> {
+                        pendingStroke?.let { (points, settings) -> drawLiveStroke(points, settings) }
+                        drawLiveStroke(livePoints, mode.settings)
+                    }
                     is CanvasMode.Select -> canvasSize?.let {
                         selectedPath.getOrNull()?.let { drawSelection(it) }
                         drawLiveSelection(imageRect, livePoints, mode.shape)
@@ -871,6 +887,7 @@ enum class CropAspect(val ratio: Float?) {
 }
 
 private const val MIN_ZOOM = 0.5f
+private const val PENDING_STROKE_TIMEOUT_MS = 3000L
 private const val MAX_ZOOM = 8f
 private const val MIN_CROP = 0.02f
 private const val HANDLE_TOUCH_DP = 28

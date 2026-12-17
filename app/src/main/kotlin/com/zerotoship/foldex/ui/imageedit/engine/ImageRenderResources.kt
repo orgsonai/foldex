@@ -22,19 +22,49 @@ internal object ImageRenderResources {
         work: ImageWork,
         block: (targetLongEdge: Int?) -> T,
     ): ImageWorkResult<T> = gate.run {
-        val available = snapshot(context).availableForWork(previewBytes())
-        when (val plan = RenderBudget.plan(doc, work, available)) {
-            is RenderAdmission.Rejected -> ImageWorkResult.Rejected(plan.suggestedLongEdge)
-            is RenderAdmission.Allowed -> ImageWorkResult.Completed(block(plan.targetLongEdge))
+        var plan = RenderBudget.plan(doc, work, snapshot(context).availableForWork(previewBytes()))
+        if (plan is RenderAdmission.Rejected) {
+            // 使い終わったプレビューや前の画面の画像は、GC が走るまで「使用中」に見える
+            // (Bitmap の画素は GC で Java 側の参照が消えたときに解放される)。断る前に一度
+            // 片付けさせ、空きを読み直す。これが無いと編集を続けるうちに空きが 0 に見えて、
+            // すべての操作を断るようになる。
+            reclaim()
+            plan = RenderBudget.plan(doc, work, snapshot(context).availableForWork(previewBytes()))
+        }
+        when (val p = plan) {
+            is RenderAdmission.Rejected -> ImageWorkResult.Rejected(p.suggestedLongEdge)
+            is RenderAdmission.Allowed -> ImageWorkResult.Completed(block(p.targetLongEdge))
         }
     }
 
     /** UI に渡す前、枠を保持したまま登録。表示済み Bitmap は手動 recycle しない。 */
     fun retainPreview(bitmap: Bitmap) {
-        previews.add(PreviewMemory(WeakReference(bitmap), bitmap.allocationByteCount.toLong()))
+        synchronized(previews) {
+            previews.add(PreviewMemory(WeakReference(bitmap), bitmap.allocationByteCount.toLong()))
+        }
     }
 
-    private fun previewBytes(): Long {
+    /**
+     * もう画面に出さないプレビューを予算の計算から外す。Compose が直前のフレームで
+     * まだ描いている可能性があるので recycle はせず、解放は GC に任せる。
+     */
+    fun releasePreview(bitmap: Bitmap) {
+        synchronized(previews) {
+            previews.removeAll { it.bitmap.get().let { b -> b == null || b === bitmap } }
+        }
+    }
+
+    /** GC を促して、参照の切れた Bitmap の画素を返させる。 */
+    private fun reclaim() {
+        Runtime.getRuntime().gc()
+        // 画素の解放は GC 後に別スレッド (Cleaner) で行われるので、少しだけ待つ。
+        Thread.sleep(RECLAIM_WAIT_MS)
+        Runtime.getRuntime().gc()
+    }
+
+    private const val RECLAIM_WAIT_MS = 80L
+
+    private fun previewBytes(): Long = synchronized(previews) {
         var total = 0L
         val iterator = previews.iterator()
         while (iterator.hasNext()) {
@@ -43,7 +73,7 @@ internal object ImageRenderResources {
             if (bitmap == null || bitmap.isRecycled) iterator.remove()
             else total += preview.bytes
         }
-        return total
+        total
     }
 
     private fun snapshot(context: Context): ImageMemorySnapshot {

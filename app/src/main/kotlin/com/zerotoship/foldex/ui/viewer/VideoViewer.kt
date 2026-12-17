@@ -6,6 +6,7 @@ package com.zerotoship.foldex.ui.viewer
 import android.content.Context
 import android.media.AudioManager
 import android.provider.Settings
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.compose.LocalActivity
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -74,7 +76,8 @@ import kotlin.math.roundToInt
  *   ContentProvider 経由で pipe ストリーミング再生する (全DLを待たない)。
  *   ローカルファイルは [file] から file URI を組み立てる。
  * - 2 本指でつまむと拡大・縮小 (1〜5 倍)、拡大中は 1 本指でずらせる。
- *   操作バーは拡大せず、映像の面 ([PlayerView.getVideoSurfaceView]) だけを拡大する。
+ *   操作バーは拡大せず、映像の枠 (exo_content_frame) を拡大する。枠ごと拡大するので、
+ *   拡大した映像は枠の外 (画面いっぱい) まで広がる。
  * - ポップアップ再生 (PiP) 中は小窓に操作ボタンを重ねない。一時停止は小窓のボタンで行う
  *   ([ViewerActivity] が [onPlayerChanged] で受け取ったプレーヤーを操作する)。
  * - 操作バーの巻き戻し・早送りは設定の [skip] だけ飛ぶ (割合指定は動画の長さから毎回計算する)。
@@ -203,6 +206,8 @@ fun VideoViewer(
     // つまんで拡大した倍率と、拡大中にずらした量 (px)。動画を替えたり小窓にしたら元に戻す。
     var zoom by remember(playUri) { mutableFloatStateOf(1f) }
     var pan by remember(playUri) { mutableStateOf(Offset.Zero) }
+    // 映像の枠 (動画の縦横比に合わせた枠) の大きさ (px)。拡大中にずらせる範囲の計算に使う。
+    var frameSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(inPip) {
         if (inPip) {
             zoom = 1f
@@ -264,8 +269,12 @@ fun VideoViewer(
                         if (swipe == Swipe.NONE && (fingers >= 2 || zoom > 1f)) {
                             // 2 本指はつまんで拡大、拡大中の 1 本指はずらす。
                             val newZoom = (zoom * event.calculateZoom()).coerceIn(1f, 5f)
-                            val maxX = size.width * (newZoom - 1f) / 2f
-                            val maxY = size.height * (newZoom - 1f) / 2f
+                            // 映像の枠を拡大したとき、画面からはみ出した分だけずらせる
+                            // (はみ出していない向きは真ん中のまま)。
+                            val fw = if (frameSize.width > 0) frameSize.width else size.width
+                            val fh = if (frameSize.height > 0) frameSize.height else size.height
+                            val maxX = ((fw * newZoom - size.width) / 2f).coerceAtLeast(0f)
+                            val maxY = ((fh * newZoom - size.height) / 2f).coerceAtLeast(0f)
                             val movedPan = pan + event.calculatePan()
                             val changed = newZoom != zoom || movedPan != pan
                             zoom = newZoom
@@ -320,6 +329,10 @@ fun VideoViewer(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
+                    findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
+                        ?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                            frameSize = IntSize(v.width, v.height)
+                        }
                 }
             },
             update = { view ->
@@ -328,8 +341,10 @@ fun VideoViewer(
                 // 小窓では操作バーが映像を覆ってしまうので出さない。
                 view.useController = !inPip
                 if (inPip) view.hideController()
-                // SurfaceView は Compose の graphicsLayer では拡大できないので、映像の面の View を直接拡大する。
-                view.videoSurfaceView?.apply {
+                // SurfaceView は Compose の graphicsLayer では拡大できないので、View を直接拡大する。
+                // 映像の面だけを拡大すると、縦横比に合わせた映像の枠で切り取られて「枠はそのままで
+                // 中だけ大きくなる」ので、枠ごと拡大して画面いっぱいまで広げる。
+                (view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: view.videoSurfaceView)?.apply {
                     scaleX = zoom
                     scaleY = zoom
                     translationX = pan.x

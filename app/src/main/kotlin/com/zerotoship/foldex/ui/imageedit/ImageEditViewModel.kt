@@ -894,6 +894,9 @@ class ImageEditViewModel @Inject constructor(
 
     // ---- プレビュー ----
 
+    /** ひとつ前に表示していたプレビュー。Compose が直前のフレームで描いている間だけ予算に数える。 */
+    private var previousPreview: Bitmap? = null
+
     private fun refreshPreview(debounce: Boolean = false) {
         val base = _state.value.document ?: return
         val doc = mosaicSession?.preview(showEffect = !_state.value.mosaicSelectingArea) ?: base
@@ -927,7 +930,12 @@ class ImageEditViewModel @Inject constructor(
                         else R.string.image_preview_failed
                     _events.trySend(ImageEditEvent.Message(appContext.getString(message)))
                 } else {
-                    // Compose の前フレームが参照する旧画像も、GC まで共通予算に数える。
+                    // Compose の前フレームが参照する旧画像 (ひとつ前) までは共通予算に数え、
+                    // それより古いものは外す。外さないと、GC が走るまで編集のたびに
+                    // 「使用中」が積み上がり、やがてすべての操作を断るようになる。
+                    val replaced = _state.value.preview
+                    previousPreview?.let { if (it !== bitmap && it !== replaced) ImageRenderResources.releasePreview(it) }
+                    previousPreview = replaced
                     _state.update { it.copy(preview = bitmap, previewTransparency = transparency) }
                     ownedBitmap = null
                 }
@@ -1227,6 +1235,10 @@ class ImageEditViewModel @Inject constructor(
         previewJob?.cancel()
         estimateJob?.cancel()
         imageSource?.release()
+        // 閉じた画面のプレビューは、次に開く編集画面の予算に数えない。
+        _state.value.preview?.let(ImageRenderResources::releasePreview)
+        previousPreview?.let(ImageRenderResources::releasePreview)
+        previousPreview = null
         preparedForPicker?.close()
         preparedForPicker = null
         super.onCleared()
