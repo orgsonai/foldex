@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -74,7 +76,7 @@ fun ImagePagerViewer(
         state = pagerState,
         modifier = modifier.fillMaxSize(),
     ) { page ->
-        ZoomableImage(paths[page], Modifier.fillMaxSize())
+        ZoomableImage(paths[page], isCurrentPage = page == pagerState.settledPage, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -97,93 +99,116 @@ private fun imageModel(id: String): Any =
  *  - ダブルタップ: scale 1↔2.5 をトグル。
  */
 @Composable
-private fun ZoomableImage(id: String, modifier: Modifier = Modifier) {
+private fun ZoomableImage(id: String, isCurrentPage: Boolean, modifier: Modifier = Modifier) {
+    // GIF は自前で読んでコマ送りできるようにする。読み終わるまでと、静止 GIF・読めない GIF は
+    // これまでどおり Coil の静止画で出す。
+    val context = LocalContext.current
+    val gifState by produceState<GifPlayerState?>(null, id) {
+        value = if (isGifId(id)) loadGifAnimation(context, id)?.let { runCatching { GifPlayerState(it) }.getOrNull() } else null
+    }
+    var showGifControls by remember(id) { mutableStateOf(true) }
+    gifState?.let { GifPlaybackEffects(it, isCurrentPage) }
+
     var scale by remember(id) { mutableFloatStateOf(1f) }
     var offsetX by remember(id) { mutableFloatStateOf(0f) }
     var offsetY by remember(id) { mutableFloatStateOf(0f) }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .pointerInput(id) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    do {
-                        val event = awaitPointerEvent()
-                        val active = event.changes.count { it.pressed }
-                        when {
-                            active >= 2 -> {
-                                // 2 指ジェスチャ: zoom + pan を同時に処理し、必ず consume。
-                                val zoom = event.calculateZoom()
-                                val pan = event.calculatePan()
-                                if (zoom != 1f || pan != Offset.Zero) {
-                                    // 0.5x まで縮小、6x まで拡大を許容。
-                                    scale = (scale * zoom).coerceIn(0.5f, 6f)
-                                    // 拡大時のみ pan を反映 (等倍以下では中央固定)。
-                                    if (scale > 1f) {
-                                        val (maxX, maxY) = maxPan(size.width, size.height, scale)
-                                        offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
-                                        offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
-                                    } else {
-                                        offsetX = 0f
-                                        offsetY = 0f
-                                    }
-                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                }
-                            }
-                            active == 1 && scale > 1f -> {
-                                // 拡大中の 1 指ドラッグ: 画像 pan。端で詰まった分は Pager に渡す。
-                                val pan = event.calculatePan()
-                                if (pan != Offset.Zero) {
-                                    val (maxX, maxY) = maxPan(size.width, size.height, scale)
-                                    val newX = (offsetX + pan.x).coerceIn(-maxX, maxX)
-                                    val newY = (offsetY + pan.y).coerceIn(-maxY, maxY)
-                                    val movedX = newX - offsetX
-                                    val movedY = newY - offsetY
-                                    offsetX = newX
-                                    offsetY = newY
-                                    // 画像が動いた = 自分で消化した分。横方向に余剰があるとき
-                                    // (= 画像端を越えるドラッグ) は consume しない → Pager へ流す。
-                                    val absorbedX = abs(movedX) >= abs(pan.x) - 0.5f
-                                    if (absorbedX) {
+    Box(modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(id) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            val active = event.changes.count { it.pressed }
+                            when {
+                                active >= 2 -> {
+                                    // 2 指ジェスチャ: zoom + pan を同時に処理し、必ず consume。
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    if (zoom != 1f || pan != Offset.Zero) {
+                                        // 0.5x まで縮小、6x まで拡大を許容。
+                                        scale = (scale * zoom).coerceIn(0.5f, 6f)
+                                        // 拡大時のみ pan を反映 (等倍以下では中央固定)。
+                                        if (scale > 1f) {
+                                            val (maxX, maxY) = maxPan(size.width, size.height, scale)
+                                            offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                                            offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+                                        } else {
+                                            offsetX = 0f
+                                            offsetY = 0f
+                                        }
                                         event.changes.forEach { if (it.positionChanged()) it.consume() }
                                     }
-                                    // 縦方向は Pager と干渉しないので、movedY のみで判断する必要はない。
-                                    // 横方向が absorbed なら全体を consume、そうでないなら未 consume のまま
-                                    // 残しておくと Pager が横スワイプとして拾う。
                                 }
+                                active == 1 && scale > 1f -> {
+                                    // 拡大中の 1 指ドラッグ: 画像 pan。端で詰まった分は Pager に渡す。
+                                    val pan = event.calculatePan()
+                                    if (pan != Offset.Zero) {
+                                        val (maxX, maxY) = maxPan(size.width, size.height, scale)
+                                        val newX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                                        val newY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+                                        val movedX = newX - offsetX
+                                        val movedY = newY - offsetY
+                                        offsetX = newX
+                                        offsetY = newY
+                                        // 画像が動いた = 自分で消化した分。横方向に余剰があるとき
+                                        // (= 画像端を越えるドラッグ) は consume しない → Pager へ流す。
+                                        val absorbedX = abs(movedX) >= abs(pan.x) - 0.5f
+                                        if (absorbedX) {
+                                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                        }
+                                        // 縦方向は Pager と干渉しないので、movedY のみで判断する必要はない。
+                                        // 横方向が absorbed なら全体を consume、そうでないなら未 consume のまま
+                                        // 残しておくと Pager が横スワイプとして拾う。
+                                    }
+                                }
+                                // 等倍以下の 1 指ドラッグは何も consume しない → Pager がスワイプ判定。
                             }
-                            // 等倍以下の 1 指ドラッグは何も consume しない → Pager がスワイプ判定。
-                        }
-                    } while (event.changes.any { it.pressed })
+                        } while (event.changes.any { it.pressed })
+                    }
                 }
-            }
-            .pointerInput(id) {
-                detectTapGestures(
-                    onDoubleTap = {
-                        if (scale > 1f) {
-                            scale = 1f; offsetX = 0f; offsetY = 0f
-                        } else {
-                            scale = 2.5f
-                        }
-                    },
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(imageModel(id)).build(),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
+                .pointerInput(id) {
+                    detectTapGestures(
+                        // GIF だけ、1 回タップで再生操作のバーを出し入れする。
+                        onTap = { if (isGifId(id)) showGifControls = !showGifControls },
+                        onDoubleTap = {
+                            if (scale > 1f) {
+                                scale = 1f; offsetX = 0f; offsetY = 0f
+                            } else {
+                                scale = 2.5f
+                            }
+                        },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val transform = Modifier
                 .fillMaxSize()
                 .graphicsLayer(
                     scaleX = scale,
                     scaleY = scale,
                     translationX = offsetX,
                     translationY = offsetY,
-                ),
-        )
+                )
+            val gif = gifState
+            if (gif != null) {
+                GifFrame(gif, transform)
+            } else {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(imageModel(id)).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = transform,
+                )
+            }
+        }
+        val gif = gifState
+        if (gif != null && showGifControls) {
+            GifControls(gif, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
 
