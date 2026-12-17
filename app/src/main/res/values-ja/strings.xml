@@ -1110,11 +1110,11 @@
     <!-- 動画編集 (試作) -->
     <string name="viewer_edit_video">動画を編集（テスト中）</string>
     <string name="viewer_pip">ポップアップ再生</string>
-    <string name="gif_play">再生</string>
-    <string name="gif_pause">一時停止</string>
-    <string name="gif_previous_frame">前のコマ</string>
-    <string name="gif_next_frame">次のコマ</string>
-    <string name="gif_frame_delay">%1$d ミリ秒</string>
+    <string name="anim_play">再生</string>
+    <string name="anim_pause">一時停止</string>
+    <string name="anim_previous_frame">前のコマ</string>
+    <string name="anim_next_frame">次のコマ</string>
+    <string name="anim_frame_delay">%1$d ミリ秒</string>
     <string name="viewer_pip_pause">一時停止</string>
     <string name="viewer_pip_play">再生</string>
     <string name="settings_section_video">動画</string>

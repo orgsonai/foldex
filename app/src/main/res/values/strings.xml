@@ -1120,11 +1120,11 @@
     <!-- Video editor -->
     <string name="viewer_edit_video">Edit video (testing)</string>
     <string name="viewer_pip">Pop-up player</string>
-    <string name="gif_play">Play</string>
-    <string name="gif_pause">Pause</string>
-    <string name="gif_previous_frame">Previous frame</string>
-    <string name="gif_next_frame">Next frame</string>
-    <string name="gif_frame_delay">%1$d ms</string>
+    <string name="anim_play">Play</string>
+    <string name="anim_pause">Pause</string>
+    <string name="anim_previous_frame">Previous frame</string>
+    <string name="anim_next_frame">Next frame</string>
+    <string name="anim_frame_delay">%1$d ms</string>
     <string name="viewer_pip_pause">Pause</string>
     <string name="viewer_pip_play">Play</string>
     <string name="settings_section_video">Video</string>

@@ -11,7 +11,7 @@ package com.zerotoship.foldex.core.model.filetype
  */
 object FileTypeRegistry {
 
-    private val imageExt = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "svg", "ico", "tiff", "tif")
+    private val imageExt = setOf("jpg", "jpeg", "jfif", "png", "apng", "webp", "gif", "bmp", "heic", "heif", "avif", "svg", "ico", "tiff", "tif")
     private val videoExt = setOf("mp4", "mkv", "webm", "mov", "avi", "wmv", "flv", "m4v", "3gp", "mpeg", "mpg", "ts")
     private val audioExt = setOf("mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "amr", "mid", "midi")
     private val markdownExt = setOf("md", "markdown", "mkd", "mdown")
@@ -40,7 +40,7 @@ object FileTypeRegistry {
 
     private val mimeOverrides: Map<String, String> = mapOf(
         // image
-        "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "webp" to "image/webp",
+        "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "jfif" to "image/jpeg", "png" to "image/png", "apng" to "image/apng", "webp" to "image/webp",
         "gif" to "image/gif", "bmp" to "image/bmp", "heic" to "image/heic", "heif" to "image/heif",
         "avif" to "image/avif", "svg" to "image/svg+xml", "ico" to "image/x-icon",
         "tiff" to "image/tiff", "tif" to "image/tiff",

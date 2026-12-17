@@ -100,14 +100,14 @@ private fun imageModel(id: String): Any =
  */
 @Composable
 private fun ZoomableImage(id: String, isCurrentPage: Boolean, modifier: Modifier = Modifier) {
-    // GIF は自前で読んでコマ送りできるようにする。読み終わるまでと、静止 GIF・読めない GIF は
+    // GIF・アニメーション WebP・APNG は自前で読んでコマ送りできるようにする。読み終わるまでと、動かない画像・読めない画像は
     // これまでどおり Coil の静止画で出す。
     val context = LocalContext.current
-    val gifState by produceState<GifPlayerState?>(null, id) {
-        value = if (isGifId(id)) loadGifAnimation(context, id)?.let { runCatching { GifPlayerState(it) }.getOrNull() } else null
+    val animState by produceState<AnimPlayerState?>(null, id) {
+        value = if (isAnimatableId(id)) loadAnimatedImage(context, id)?.let { runCatching { AnimPlayerState(it) }.getOrNull() } else null
     }
-    var showGifControls by remember(id) { mutableStateOf(true) }
-    gifState?.let { GifPlaybackEffects(it, isCurrentPage) }
+    var showAnimControls by remember(id) { mutableStateOf(true) }
+    animState?.let { AnimatedImagePlaybackEffects(it, isCurrentPage) }
 
     var scale by remember(id) { mutableFloatStateOf(1f) }
     var offsetX by remember(id) { mutableFloatStateOf(0f) }
@@ -172,8 +172,8 @@ private fun ZoomableImage(id: String, isCurrentPage: Boolean, modifier: Modifier
                 }
                 .pointerInput(id) {
                     detectTapGestures(
-                        // GIF だけ、1 回タップで再生操作のバーを出し入れする。
-                        onTap = { if (isGifId(id)) showGifControls = !showGifControls },
+                        // 動く画像だけ、1 回タップで再生操作のバーを出し入れする。
+                        onTap = { if (animState != null) showAnimControls = !showAnimControls },
                         onDoubleTap = {
                             if (scale > 1f) {
                                 scale = 1f; offsetX = 0f; offsetY = 0f
@@ -193,9 +193,9 @@ private fun ZoomableImage(id: String, isCurrentPage: Boolean, modifier: Modifier
                     translationX = offsetX,
                     translationY = offsetY,
                 )
-            val gif = gifState
-            if (gif != null) {
-                GifFrame(gif, transform)
+            val anim = animState
+            if (anim != null) {
+                AnimatedImageFrame(anim, transform)
             } else {
                 AsyncImage(
                     model = ImageRequest.Builder(context).data(imageModel(id)).build(),
@@ -205,9 +205,9 @@ private fun ZoomableImage(id: String, isCurrentPage: Boolean, modifier: Modifier
                 )
             }
         }
-        val gif = gifState
-        if (gif != null && showGifControls) {
-            GifControls(gif, Modifier.align(Alignment.BottomCenter))
+        val anim = animState
+        if (anim != null && showAnimControls) {
+            AnimatedImageControls(anim, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
