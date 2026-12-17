@@ -390,8 +390,10 @@ class FileBrowserViewModel @Inject constructor(
             // ─── 動画 (Remote) はストリーミング: 全DLを待たずに ContentProvider 経由で再生 ───
             // 全DL→VideoViewer で File 経由、と比べて再生開始までが圧倒的に速い。
             // pipe ベースで seek 非対応なので、未対応形式は ExoPlayer のエラー→外部アプリ案内に転がる。
+            // `.ts` は動画 (MPEG-TS) と TypeScript のソースが同じ拡張子なので、中身を見るまで決めない
+            // (ストリーミングに回さず、下で手元に落としてから判定する)。
             val isStreamableRemoteVideo =
-                initialCategory == Category.VIDEO &&
+                initialCategory == Category.VIDEO && ext != "ts" &&
                     node.uri is FileUri.Remote &&
                     (mode == OpenWithMode.DEFAULT || mode == OpenWithMode.BUILTIN)
             if (isStreamableRemoteVideo) {
@@ -422,6 +424,9 @@ class FileBrowserViewModel @Inject constructor(
                 // 内蔵エディタで開けるようにする。looksLikeText は中身が無いと判定材料が無く false を
                 // 返すため、ここで先に空を拾わないと拡張子なしの新規空ファイルが外部アプリ送りになる。
                 if (localFile.length() == 0L || looksLikeText(localFile)) Category.TEXT else initialCategory
+            } else if (ext == "ts" && initialCategory == Category.VIDEO && localFile.isFile && looksLikeText(localFile)) {
+                // TypeScript のソース。MPEG-TS は 0x47 と NUL バイトだらけなのでテキストとは判定されない。
+                Category.TEXT
             } else initialCategory
             fun external(chooser: Boolean) = OpenRequest.External(
                 uri = fileProviderUri(localFile),
