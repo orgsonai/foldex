@@ -29,8 +29,8 @@ android {
         applicationId = "com.zerotoship.foldex"
         minSdk = 26
         targetSdk = 35
-        versionCode = 121
-        versionName = "1.14.16"
+        versionCode = 122
+        versionName = "1.14.17"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
