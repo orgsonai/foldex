@@ -28,7 +28,11 @@ internal class SmbSessionPool @Inject constructor(
     private val repository: ConnectionRepository,
 ) {
     private val mutex = Mutex()
-    private val client: SMBClient = SMBClient(SmbConfig.builder().build())
+    private val client: SMBClient = SMBClient(
+        SmbConfig.builder()
+            .withAuthenticators(listOf(AnonymousKeyNtlmAuthenticator.NamedFactory()))
+            .build(),
+    )
     private val cache = mutableMapOf<String, Holder>()
 
     /** Disk share を取得する。未接続 / Connection 設定が変わっていたら張り直す。 */

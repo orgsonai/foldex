@@ -1,4 +1,5 @@
-1.15.0
+1.15.1
 - Added a full-screen button to the video player; landscape videos also rotate the screen
 - "Open in another app" and video editing no longer switch a playing video to the pop-up player
 - Fixed a crash when a copy or move finished while completion notifications were turned on
+- Fixed anonymous SMB access failing with some servers, such as Linux file shares
