@@ -302,7 +302,7 @@
     <string name="action_undo">元に戻す</string>
     <string name="operation_copy_complete">コピーが完了しました</string>
     <string name="operation_move_complete">移動が完了しました</string>
-    <plurals name="operation_destination_count"><item quantity="other">%1$s%d 件</item></plurals>
+    <plurals name="operation_destination_count"><item quantity="other">%1$s%2$d 件</item></plurals>
     <string name="operation_destination_name">「%1$s」に</string>
     <string name="operation_trashing">ゴミ箱へ移動中…</string>
     <string name="operation_deleting">削除中…</string>
@@ -1111,6 +1111,7 @@
     <!-- 動画編集 (試作) -->
     <string name="viewer_edit_video">動画を編集（テスト中）</string>
     <string name="viewer_pip">ポップアップ再生</string>
+    <string name="viewer_fullscreen">全画面</string>
     <string name="anim_play">再生</string>
     <string name="anim_pause">一時停止</string>
     <string name="anim_previous_frame">前のコマ</string>

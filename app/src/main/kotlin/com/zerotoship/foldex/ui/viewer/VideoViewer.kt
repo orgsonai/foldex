@@ -4,6 +4,7 @@
 package com.zerotoship.foldex.ui.viewer
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.provider.Settings
 import android.view.View
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -51,11 +53,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -83,6 +89,7 @@ import kotlin.math.roundToInt
  * - 操作バーの巻き戻し・早送りは設定の [skip] だけ飛ぶ (割合指定は動画の長さから毎回計算する)。
  *   画面の左右 1/3 をすばやく続けて叩いても同じだけ飛ぶ。
  * - 縦にスワイプすると、左半分でこの画面の明るさ、右半分で音量が変わる。
+ * - 全画面では端末のバーを隠し、画面の向きを動画の縦横に合わせる (大きい画面では向きを変えない)。
  * - 止めた位置を動画ごとに覚え ([VideoPositionStore])、次に開くと続きから再生する。
  */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -112,6 +119,10 @@ fun VideoViewer(
     speed: Float = 1f,
     /** 操作バーの歯車など、プレーヤー側で速度が変わったとき。 */
     onSpeedChange: (Float) -> Unit = {},
+    /** 全画面で見ているか。 */
+    fullscreen: Boolean = false,
+    /** 操作バーの全画面ボタンが押されたとき。 */
+    onFullscreenChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -136,6 +147,9 @@ fun VideoViewer(
     }
     var showResumeBar by remember(playUri) { mutableStateOf(resumePositionMs > 0) }
     val currentOnSpeedChange = rememberUpdatedState(onSpeedChange)
+    val currentOnFullscreenChange = rememberUpdatedState(onFullscreenChange)
+    // 動画が横長か。大きさが分かるまでは null。
+    var landscapeVideo by remember(playUri) { mutableStateOf<Boolean?>(null) }
 
     // PlayerView 側へ「再生中だけスリープさせない」状態を流すための flag。
     var isPlaying by remember(playUri) { mutableStateOf(false) }
@@ -152,6 +166,11 @@ fun VideoViewer(
                     isPlaying = playing
                     // 止めるたびに位置を覚える (アプリごと終了させられても続きから見られるように)。
                     if (!playing) VideoPositionStore.save(context, playUri, currentPosition, duration)
+                }
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    if (videoSize.width > 0 && videoSize.height > 0) {
+                        landscapeVideo = videoSize.width * videoSize.pixelWidthHeightRatio > videoSize.height
+                    }
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) VideoPositionStore.remove(context, playUri)
@@ -231,7 +250,30 @@ fun VideoViewer(
         }
     }
     val skipLabel = if (skip.percent) "${skip.amount}%" else stringResource(R.string.popup_skip_seconds, skip.amount)
-    val window = LocalActivity.current?.window
+    val activity = LocalActivity.current
+    val window = activity?.window
+    // 小窓の間は全画面の扱いを外し、戻ってきたらまた全画面にする。
+    val immersive = fullscreen && !inPip
+    DisposableEffect(window, immersive) {
+        val bars = if (immersive && window != null) WindowCompat.getInsetsController(window, window.decorView) else null
+        // 端からなぞった 1 回目は、ホームへ戻らずに端末のバーが一時的に出るだけになる。
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= LARGE_SCREEN_DP
+    DisposableEffect(activity, immersive, landscapeVideo, largeScreen) {
+        val landscape = landscapeVideo
+        val rotate = immersive && !largeScreen && landscape != null
+        if (rotate) {
+            activity?.requestedOrientation = if (landscape == true) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            }
+        }
+        onDispose { if (rotate) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
     val audioManager = remember { context.getSystemService(AudioManager::class.java) }
 
     Box(
@@ -287,9 +329,11 @@ fun VideoViewer(
                             val total = change.position - down.position
                             if (total.getDistance() > viewConfiguration.touchSlop) moved = true
                             // 縦にはっきり動かしたら、左半分は明るさ、右半分は音量。
-                            // 上端は通知を引き出す操作と重なるので除く。
+                            // 上端は通知を引き出す操作、下端はホームへ戻る操作と重なるので除く。
                             if (swipe == Swipe.NONE && moved && !repeatTap &&
-                                abs(total.y) > abs(total.x) * 1.5f && down.position.y > size.height * TOP_EXCLUSION
+                                abs(total.y) > abs(total.x) * 1.5f &&
+                                down.position.y > size.height * EDGE_EXCLUSION &&
+                                down.position.y < size.height * (1f - EDGE_EXCLUSION)
                             ) {
                                 swipe = if (down.position.x < size.width / 2f) Swipe.BRIGHTNESS else Swipe.VOLUME
                                 level = if (swipe == Swipe.BRIGHTNESS) currentBrightness(context, window) else currentVolume(audioManager)
@@ -325,6 +369,7 @@ fun VideoViewer(
                     this.player = controllerPlayer
                     useController = true
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    setFullscreenButtonClickListener { currentOnFullscreenChange.value(it) }
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -341,6 +386,7 @@ fun VideoViewer(
                 // 小窓では操作バーが映像を覆ってしまうので出さない。
                 view.useController = !inPip
                 if (inPip) view.hideController()
+                view.setFullscreenButtonState(fullscreen)
                 // SurfaceView は Compose の graphicsLayer では拡大できないので、View を直接拡大する。
                 // 映像の面だけを拡大すると、縦横比に合わせた映像の枠で切り取られて「枠はそのままで
                 // 中だけ大きくなる」ので、枠ごと拡大して画面いっぱいまで広げる。
@@ -396,8 +442,11 @@ private class SkipFeedback(val forward: Boolean)
 
 private data class LevelFeedback(val volume: Boolean, val percent: Int)
 
-/** 上端からこの割合の高さまでは、明るさ・音量のスワイプを始めない。 */
-private const val TOP_EXCLUSION = 0.08f
+/** 上端・下端からこの割合の高さまでは、明るさ・音量のスワイプを始めない。 */
+private const val EDGE_EXCLUSION = 0.08f
+
+/** 短い辺がこれ以上の画面 (タブレットや PC) では、全画面でも画面の向きを変えない。 */
+private const val LARGE_SCREEN_DP = 600
 
 /** 画面の高さのこの割合だけ動かすと、0% から 100% まで変わる。 */
 private const val SWIPE_FULL_RATIO = 0.8f

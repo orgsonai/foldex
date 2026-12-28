@@ -306,7 +306,7 @@
     <string name="action_undo">Undo</string>
     <string name="operation_copy_complete">Copy complete</string>
     <string name="operation_move_complete">Move complete</string>
-    <plurals name="operation_destination_count"><item quantity="one">%1$s%d item</item><item quantity="other">%1$s%d items</item></plurals>
+    <plurals name="operation_destination_count"><item quantity="one">%1$s%2$d item</item><item quantity="other">%1$s%2$d items</item></plurals>
     <string name="operation_destination_name">To “%1$s”: </string>
     <string name="operation_trashing">Moving to trash…</string>
     <string name="operation_deleting">Deleting…</string>
@@ -1121,6 +1121,7 @@
     <!-- Video editor -->
     <string name="viewer_edit_video">Edit video (testing)</string>
     <string name="viewer_pip">Pop-up player</string>
+    <string name="viewer_fullscreen">Full screen</string>
     <string name="anim_play">Play</string>
     <string name="anim_pause">Pause</string>
     <string name="anim_previous_frame">Previous frame</string>

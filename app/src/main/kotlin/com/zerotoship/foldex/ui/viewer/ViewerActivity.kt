@@ -20,6 +20,7 @@ import android.provider.Settings
 import android.util.Rational
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
@@ -56,6 +58,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -278,6 +281,14 @@ class ViewerActivity : ComponentActivity() {
             awaitingOverlayPermission = false
             startFloating(askPermission = false)
         }
+    }
+
+    /**
+     * 自分の操作で別の画面 (別のアプリ・動画編集) を開くときは、先に再生を止める。
+     * 再生したまま移ると、ホームへ戻ったときと同じ扱いになって小窓の再生に切り替わってしまう。
+     */
+    private fun pauseBeforeLeaving() {
+        videoPlayer?.pause()
     }
 
     override fun onUserLeaveHint() {
@@ -541,6 +552,7 @@ class ViewerActivity : ComponentActivity() {
      * ローカル絶対パスは FileProvider 経由 ([openExternally]) に振り分ける。
      */
     private fun openIdExternally(id: String) {
+        pauseBeforeLeaving()
         if (id.startsWith("content://")) {
             val uri = id.toUri()
             val dispName = imageDisplayName(id)
@@ -572,6 +584,7 @@ class ViewerActivity : ComponentActivity() {
 
     /** 動画編集 (試作) を開く。試作版は元のファイルに書き込まないので、戻っても一覧の更新は要らない。 */
     private fun openVideoEditor(localPath: String, name: String) {
+        pauseBeforeLeaving()
         runCatching {
             startActivity(
                 com.zerotoship.foldex.ui.videoedit.VideoEditActivity.intent(
@@ -584,6 +597,7 @@ class ViewerActivity : ComponentActivity() {
     }
 
     private fun openExternally(file: File, name: String) {
+        pauseBeforeLeaving()
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val mime = FileTypeRegistry.mimeTypeFor(name) ?: "*/*"
         // 外部エディタが保存できるよう WRITE 権限も付与する (READ だけだと
@@ -774,6 +788,9 @@ private fun ViewerScreen(
     val canPreview = category == Category.MARKDOWN || category == Category.HTML
     var previewMode by remember { mutableStateOf(false) }
     var videoSpeed by remember { mutableFloatStateOf(initialVideoSpeed) }
+    // 動画の全画面。トップバーと端末のバーを隠す。戻る操作では、画面を閉じずに全画面だけをやめる。
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = fullscreen && !inPip) { fullscreen = false }
 
     // 画像はスワイプで前後の画像へ。Intent で運ばれた siblings を最優先、
     // それが無い/不完全なら同フォルダから listFiles で集める (ローカル実ファイル限定の fallback)。
@@ -816,7 +833,7 @@ private fun ViewerScreen(
 
     Scaffold(
         topBar = {
-            if (!inPip) TopAppBar(
+            if (!inPip && !fullscreen) TopAppBar(
                 title = {
                     Column {
                         Text(displayedName, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -864,6 +881,11 @@ private fun ViewerScreen(
                     }
                     IconButton(onClick = { onOpenExternallyId(displayedId) }) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.open_in_another_app))
+                    }
+                    if (category == Category.VIDEO) {
+                        IconButton(onClick = { fullscreen = true }) {
+                            Icon(Icons.Default.Fullscreen, contentDescription = stringResource(R.string.viewer_fullscreen))
+                        }
                     }
                 },
             )
@@ -919,6 +941,8 @@ private fun ViewerScreen(
                     startPlaying = startPlaying,
                     speed = videoSpeed,
                     onSpeedChange = { videoSpeed = it },
+                    fullscreen = fullscreen,
+                    onFullscreenChange = { fullscreen = it },
                 )
                 Category.PDF -> PdfViewer(file, Modifier.fillMaxSize())
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
